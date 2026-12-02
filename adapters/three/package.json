@@ -1,0 +1,11 @@
+{
+  "name": "@game-runtime/three",
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "exports": "./src/runtime.ts",
+  "peerDependencies": {
+    "three": "^0.187.0"
+  }
+}

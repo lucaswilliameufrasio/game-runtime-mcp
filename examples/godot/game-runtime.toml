@@ -1,0 +1,10 @@
+development = true
+project_id = "godot-vault"
+engine = "godot"
+token_env = "GODOT_VAULT_TOKEN"
+access = "read_write"
+multiplayer = true
+capabilities = ["state", "entities", "screenshot", "input", "reset", "metrics", "logs", "seed"]
+
+[performance_budgets]
+active_entities = 4

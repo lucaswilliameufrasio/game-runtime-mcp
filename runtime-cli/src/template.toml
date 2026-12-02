@@ -1,0 +1,19 @@
+# Trust this workspace before enabling development mode.
+development = false
+project_id = "my-game"
+engine = "godot"
+token_env = "MY_GAME_RUNTIME_TOKEN"
+access = "read_only"
+capabilities = ["state", "entities", "screenshot", "metrics", "logs"]
+max_instances = 4
+origins = []
+artifacts = ".runtime-artifacts"
+artifact_max_files = 256
+# artifact_retention_days = 14
+scenarios = "scenarios"
+
+# Optional. A profile uses a workspace-relative executable and fixed arguments.
+# [profiles.client]
+# executable = "tools/dev-launcher"
+# cwd = "."
+# args = []

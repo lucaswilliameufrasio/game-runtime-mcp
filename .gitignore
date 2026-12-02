@@ -1,0 +1,9 @@
+/target/
+node_modules/
+dist/
+.godot/
+.runtime-artifacts/
+*.local.toml
+.env
+.env.*
+__pycache__/

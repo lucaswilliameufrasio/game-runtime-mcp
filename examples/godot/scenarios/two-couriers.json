@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "reset_before": true,
+  "reset_after": true,
+  "capture_on_failure": true,
+  "rounds": [
+    {
+      "courier": {"kind":"input","sequence":[{"action":"right","frames":24},{"action":"interact","frames":1}]},
+      "visitor": {"kind":"assert","condition":{"field":"collected","equals":false}}
+    },
+    {
+      "courier": {"kind":"assert","condition":{"field":"collected","equals":true}},
+      "visitor": {"kind":"input","sequence":[{"action":"right","frames":24},{"action":"interact","frames":1},{"action":"right","frames":56},{"action":"interact","frames":1}]}
+    },
+    {
+      "courier": {"kind":"assert","condition":{"field":"completed","equals":false}},
+      "visitor": {"kind":"assert","condition":{"field":"completed","equals":true}}
+    }
+  ]
+}

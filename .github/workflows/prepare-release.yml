@@ -1,0 +1,69 @@
+name: Prepare Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable SemVer (X.Y.Z or vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-preparation
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.23.0"
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: git-cliff@2.14.2
+      - name: Prepare or resume release PR
+        env:
+          RAW_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="${RAW_VERSION#v}"
+          python3 scripts/release-version.py prepare "$version"
+          branch="release/v$version"
+          git ls-remote --heads origin "$branch" > "$RUNNER_TEMP/release-ref"
+          if [[ ! -s "$RUNNER_TEMP/release-ref" ]]; then
+            git switch -c "$branch"
+            cargo +1.100.1 update --workspace
+            npm --prefix examples/three install --package-lock-only --ignore-scripts
+            python3 scripts/release-version.py changelog "$version"
+            python3 scripts/release-version.py validate "v$version"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add Cargo.toml Cargo.lock CHANGELOG.md adapters/three/package.json \
+              examples/three/package.json examples/three/package-lock.json
+            git commit -m "chore(release): prepare for v$version"
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          open="$(gh pr list --base main --head "$branch" --state open --json url --jq '.[0].url // empty')"
+          if [[ -z "$open" ]]; then
+            gh pr create --base main --head "$branch" --title "Release v$version" \
+              --body "Review the version, changelog and CI. After merging into main, push tag \`v$version\` on the reviewed commit to publish installers, native archives and checksums."
+          else
+            echo "$open"
+          fi
+          # Pushes and PRs created with GITHUB_TOKEN do not trigger the regular CI events.
+          gh workflow run ci.yml --ref "$branch"

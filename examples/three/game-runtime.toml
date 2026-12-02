@@ -1,0 +1,10 @@
+development = true
+project_id = "three-vault"
+engine = "three"
+token_env = "THREE_VAULT_TOKEN"
+access = "read_write"
+capabilities = ["state", "entities", "screenshot", "input", "reset", "metrics", "logs", "seed"]
+origins = ["http://127.0.0.1:5173"]
+
+[performance_budgets]
+draw_calls = 100

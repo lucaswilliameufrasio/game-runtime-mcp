@@ -1,0 +1,181 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing stable tag (vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      commit: ${{ steps.provenance.outputs.commit }}
+    steps:
+      - name: Require stable tag
+        id: version
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          printf 'tag=%s\n' "$TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.version.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify tag, version and main ancestry
+        id: provenance
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          python3 scripts/release-version.py validate "$TAG"
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  quality:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+    with:
+      source-ref: ${{ needs.validate.outputs.commit }}
+
+  build-native:
+    needs: [validate, quality]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - runner: macos-15
+            target: aarch64-apple-darwin
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - runner: windows-2025
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          persist-credentials: false
+      - name: Build cargo-dist archive and manifest
+        id: artifacts
+        shell: bash
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          python scripts/install-dist.py "$TARGET" target/dist-tool
+          export PATH="$PWD/target/dist-tool:$PATH"
+          rustup toolchain install 1.100.1 --profile minimal --target "$TARGET"
+          export RUSTUP_TOOLCHAIN=1.100.1
+          dist build --tag "$TAG" --target "$TARGET" --artifacts=local --output-format=json \
+            > "target-${TARGET}-dist-manifest.json"
+          {
+            echo 'paths<<EOF'
+            dist print-upload-files-from-manifest --manifest "target-${TARGET}-dist-manifest.json"
+            echo "target-${TARGET}-dist-manifest.json"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-native-${{ matrix.target }}
+          path: ${{ steps.artifacts.outputs.paths }}
+          if-no-files-found: error
+
+  installers:
+    needs: [validate, build-native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-native-*
+          path: native
+          merge-multiple: true
+      - name: Assemble installers and checksums
+        env:
+          TAG: ${{ needs.validate.outputs.tag }}
+        run: |
+          python3 scripts/install-dist.py x86_64-unknown-linux-gnu target/dist-tool
+          export PATH="$PWD/target/dist-tool:$PATH"
+          mkdir -p target/distrib
+          find native -type f -exec cp -- '{}' target/distrib/ \;
+          dist build --tag "$TAG" --artifacts=global --output-format=json > dist-manifest.json
+          dist print-upload-files-from-manifest --manifest dist-manifest.json > global-files.txt
+          mkdir -p release-assets
+          find target/distrib -maxdepth 1 -name 'game-runtime-mcp-*' -type f -exec cp -- '{}' release-assets/ \;
+          while IFS= read -r file; do
+            cp -- "$file" release-assets/
+          done < global-files.txt
+          test -s release-assets/game-runtime-mcp-installer.sh
+          test -s release-assets/game-runtime-mcp-installer.ps1
+          bash -n release-assets/game-runtime-mcp-installer.sh
+          for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu \
+              aarch64-apple-darwin x86_64-apple-darwin x86_64-pc-windows-msvc; do
+            extension=tar.xz
+            if [[ "$target" == *-windows-* ]]; then
+              extension=zip
+            fi
+            archive="game-runtime-mcp-$target.$extension"
+            test -s "release-assets/$archive"
+            test -s "release-assets/$archive.sha256"
+          done
+          (cd release-assets && sha256sum --check sha256.sum)
+          jq -er '.announcement_github_body | select(length > 0)' dist-manifest.json > release-notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: |
+            release-assets
+            release-notes.md
+          if-no-files-found: error
+
+  publish:
+    needs: [validate, installers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: staged
+      - name: Publish the verified tag's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.validate.outputs.tag }}
+          COMMIT: ${{ needs.validate.outputs.commit }}
+        run: |
+          current="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
+          if [[ "$current" != "$COMMIT" ]]; then
+            echo 'Release tag moved after validation' >&2
+            exit 1
+          fi
+          gh release create "$TAG" staged/release-assets/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "Game Runtime MCP $TAG" --notes-file staged/release-notes.md

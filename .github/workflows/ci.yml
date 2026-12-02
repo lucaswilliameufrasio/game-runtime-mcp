@@ -1,0 +1,93 @@
+name: Verify and build Game Runtime MCP
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      source-ref:
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            binary: game-runtime-mcp
+          - os: macos-15
+            binary: game-runtime-mcp
+          - os: windows-2025
+            binary: game-runtime-mcp.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source-ref || github.sha }}
+          persist-credentials: false
+      - name: Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal --component rustfmt --component clippy
+      - run: cargo +1.100.1 fmt --all -- --check
+      - run: cargo +1.100.1 clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo +1.100.1 test --locked --workspace
+      - name: Build release executable
+        shell: bash
+        run: |
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          export SOURCE_DATE_EPOCH
+          cargo +1.100.1 build --locked --release -p game-runtime-mcp
+          "./target/release/${BINARY}" version
+        env:
+          BINARY: ${{ matrix.binary }}
+
+  real-engines:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GODOT_VERSION: "4.7.2"
+      GODOT_SHA256: cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source-ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.23.0"
+          cache: npm
+          cache-dependency-path: examples/three/package-lock.json
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - run: cargo +1.100.1 build --locked -p game-runtime-mcp
+      - name: Resolve Godot editor and verify official archive digest
+        run: |
+          file="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          curl --fail --location --silent --show-error \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/${file}.zip" \
+            --output "$RUNNER_TEMP/godot.zip"
+          printf '%s  %s\n' "$GODOT_SHA256" "$RUNNER_TEMP/godot.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          echo "GODOT_BIN=$RUNNER_TEMP/$file" >> "$GITHUB_ENV"
+      - name: Three.js build and package checks
+        working-directory: examples/three
+        run: |
+          npm ci
+          npm run build
+          npm run test:production
+          npx playwright install --with-deps chromium
+      - name: Play both demos through MCP stdio
+        working-directory: examples/three
+        run: xvfb-run -a npm run test:e2e
+      - name: Validate the tool schemas with the official MCP Inspector
+        run: |
+          npm exec --yes --package=@modelcontextprotocol/inspector@2.17.0 -- \
+            mcp-inspector --cli --method tools/list --strict --format json \
+            -e GODOT_VAULT_TOKEN=inspector_ci_fixture_token_not_a_secret \
+            -- ./target/debug/game-runtime-mcp serve --bind 127.0.0.1:0 --config examples/godot/game-runtime.toml \
+            > "$RUNNER_TEMP/inspector-tools.json"

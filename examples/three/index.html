@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Signal Vault · Three.js</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #090e17; color: #ecf7f7; }
+      body { max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
+      h1 { margin: .1em 0; font-size: clamp(2rem, 5vw, 4rem); }
+      header p { color: #9cd9d4; margin: 0; letter-spacing: .14em; font-size: .85rem; }
+      canvas { display: block; width: 100%; height: auto; border: 1px solid #365268; }
+      #hud { padding: .65rem 0; font-weight: 650; }
+      form { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-top: 1rem; }
+      label { display: grid; gap: .25rem; }
+      input, button { font: inherit; padding: .4rem; }
+      kbd { border: 1px solid #547080; border-radius: .2rem; padding: .05rem .25rem; }
+    </style>
+  </head>
+  <body>
+    <header><p>FIELD TEST / 01</p><h1>Signal Vault</h1></header>
+    <main>
+      <div id="hud" role="status"></div>
+      <div id="viewport"></div>
+      <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to move · <kbd>E</kbd> interact · <kbd>R</kbd> restart</p>
+      <p>Recover the cyan relay, pass the red sentinel, then activate the green exit. Move off the center line to avoid the sentinel.</p>
+      <div id="development"></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

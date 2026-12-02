@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "seed": 1234,
+  "reset_before": true,
+  "reset_after": true,
+  "capture_on_failure": true,
+  "steps": [
+    {"kind":"screenshot","max_width":640,"max_height":360},
+    {"kind":"input","sequence":[{"action":"right","frames":24},{"action":"interact","frames":1},{"action":"right","frames":56},{"action":"interact","frames":1}]},
+    {"kind":"assert","condition":{"field":"collected","equals":true}},
+    {"kind":"assert","condition":{"field":"health","equals":2}},
+    {"kind":"wait","condition":{"field":"completed","equals":true},"timeout_ms":1000},
+    {"kind":"performance_budget","metric":"active_entities"},
+    {"kind":"screenshot","max_width":640,"max_height":360}
+  ]
+}
