@@ -104,7 +104,8 @@ export async function smokeBrowserRuntime({ project, engine, port, browserArgs =
     // Set the ephemeral secret without exposing its value in Playwright action logs.
     await page.getByLabel('One-time pairing code').evaluate((input, value) => { input.value = value; }, code);
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await page.locator('output').filter({ hasText: /^connected(?:$| ·)/ }).waitFor();
+    const status = panel.locator('..').locator('output');
+    await status.filter({ hasText: /^connected(?:$| ·)/ }).waitFor();
     await panel.click();
 
     const { instances } = await data('game_list_instances', { project_id: project });
@@ -137,6 +138,8 @@ export async function smokeBrowserRuntime({ project, engine, port, browserArgs =
     await mkdir(output, { recursive: true });
     await writeFile(join(output, 'runtime.png'), Buffer.from(png.data, 'base64'));
     await page.screenshot({ path: join(output, 'full-page.png') });
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    assert.match(await status.textContent(), /^Disconnected\b/, 'a restored page does not show a closed runtime as connected');
     const summary = { project, engine, browser: browser.version(), before, after, metrics, image };
     await writeFile(join(output, 'summary.json'), JSON.stringify(summary, null, 2));
     console.log(`${project}: ${engine} pairing, input, state, metrics and PNG passed (${output})`);

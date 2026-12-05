@@ -68,9 +68,11 @@ Use browser automation for normal controls and the full page with its HUD.
 The optional [browser smoke runner](../adapters/three/test-tools/browser-smoke.mjs)
 can be copied alongside the adapter into a game using Vite and Playwright.
 It exercises the game's `tools/game-runtime/start.py` stdio launcher and
-development pairing form. The caller supplies the allowed Vite port, engine
-name, expected metrics and player journey. It checks that real player input
-changes runtime state and that the bridge returns a bounded, non-blank PNG.
+development pairing form. This smoke is for read-only integrations that
+advertise exactly `state`, `screenshot`, and `metrics`. The caller supplies
+the allowed Vite port, engine name, expected metrics, and player journey.
+The runner checks for state changes through real input, a bounded,
+non-blank PNG, and a panel that shows `Disconnected` after `pagehide`.
 Keep it separate from the packaged game QA.
 
 ## Other engines
