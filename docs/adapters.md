@@ -44,7 +44,7 @@ renderer.render(scene, camera);
 adapter?.afterRender();
 ```
 
-Render capture copies the actual supplied WebGL canvas immediately after draw,
+Render capture copies the actual supplied canvas immediately after draw,
 before its backbuffer can be invalidated. DOM overlays are not included in
 the PNG. `entities` returns an explicit list of `TrackedEntity` references;
 the adapter resolves world transforms and bounds using Three.js. It does not
@@ -53,6 +53,25 @@ as `pairingCode`. Never inject a credential with `VITE_*` variables in an
 HTML/JavaScript bundle. Call `dispose`
 when the integration is torn down. See the
 [Three.js demo](../examples/three/src/main.ts).
+
+When project-local stdio servers can run concurrently, launch each with
+`serve --bind 127.0.0.1:0`. Pass the returned pairing `bridge_url` to the
+development form together with the code so each tab attaches to the right
+server regardless of assigned port.
+
+For a Canvas 2D game, use the same adapter with `engine: "canvas2d"`
+and set `engine = "canvas2d"` in the project TOML. Leave `entities` unset
+unless supplying Three.js objects. The adapter still imports Three.js;
+the development-only import keeps it out of a Canvas 2D release.
+Use browser automation for normal controls and the full page with its HUD.
+
+The optional [browser smoke runner](../adapters/three/test-tools/browser-smoke.mjs)
+can be copied alongside the adapter into a game using Vite and Playwright.
+It exercises the game's `tools/game-runtime/start.py` stdio launcher and
+development pairing form. The caller supplies the allowed Vite port, engine
+name, expected metrics and player journey. It checks that real player input
+changes runtime state and that the bridge returns a bounded, non-blank PNG.
+Keep it separate from the packaged game QA.
 
 ## Other engines
 

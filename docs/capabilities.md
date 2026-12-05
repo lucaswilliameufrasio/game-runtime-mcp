@@ -15,7 +15,7 @@ are absent from discovery.
 | Runtime | `game_create_browser_pairing` | Origin-bound, single-use browser pairing codes. |
 | Runtime | `game_launch`, `game_stop`, `game_restart`, `game_reset` | Configured direct child process or advertised reset hook. |
 | World | `game_get_state`, `game_list_entities`, `game_inspect_entity` | Curated state and tracked entities, with field selection, paging, component and origin-box filters. |
-| Visual | `game_capture_screenshot` | Actual active Godot viewport or Three.js canvas; maximum dimensions, native PNG, artifact UUID. |
+| Visual | `game_capture_screenshot` | Actual active Godot viewport or supplied browser canvas (Canvas 2D or WebGL); maximum dimensions, native PNG, artifact UUID. |
 | Gameplay | `game_send_input`, `game_wait_for_condition` | Bounded frame-based semantic actions and scalar waits. |
 | Development | `game_set_random_seed` | Explicitly enabled, typed game RNG hook. |
 | Observability | `game_get_metrics`, `game_get_logs`, `game_get_errors` | Opt-in engine and game data. Errors filter the log page; no engine-wide log interception. |

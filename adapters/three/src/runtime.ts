@@ -21,6 +21,7 @@ export interface RuntimeOptions {
   pairingCode: string;
   projectId: string;
   buildId: string;
+  engine?: string;
   runtimeId?: string;
   role?: "game" | "client" | "server" | "test_player";
   state?: () => Record<string, JsonScalar>;
@@ -115,7 +116,7 @@ export class GameRuntimeAdapter {
     this.socket = socket;
     socket.onopen = () => this.send({
       type: "register", version: 1, token: this.credential, runtime_id: this.runtimeId,
-      project_id: this.options.projectId, engine: "three", build_id: this.options.buildId,
+      project_id: this.options.projectId, engine: this.options.engine ?? "three", build_id: this.options.buildId,
       role: this.options.role ?? "game", capabilities: this.advertised,
     });
     socket.onmessage = (event) => {
