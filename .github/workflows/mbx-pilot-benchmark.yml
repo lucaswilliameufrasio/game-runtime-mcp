@@ -1,0 +1,99 @@
+name: Temporary hosted mbx next-commit benchmark
+
+on:
+  pull_request:
+    branches: [main]
+    types: [synchronize]
+
+permissions:
+  contents: read
+
+env:
+  CACHE_KEY: mbx-next-commit-${{ github.run_id }}-${{ github.run_attempt }}
+  SEED_REF: 509c51d86c3a37c73d3e9a85a51e05d10c8340d5
+
+jobs:
+  seed:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref == 'ci/public-mbx-pilot'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.SEED_REF }}
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Prepare empty mbx cache
+        id: mbx
+        uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1.8.1
+        with:
+          version: "2.0.0"
+          backend: github
+          toolchain: "1.100.1"
+          cache-key: ${{ env.CACHE_KEY }}
+          save-on-pull-request: "true"
+          raise-dirty-page-limits: "false"
+          restore-generated-files: "false"
+      - name: Require an empty, writable PR cache
+        env:
+          CACHE_HIT: ${{ steps.mbx.outputs.cache-hit }}
+          SAVE_ELIGIBLE: ${{ steps.mbx.outputs.cache-save-eligible }}
+        run: test "$CACHE_HIT" != true && test "$SAVE_ELIGIBLE" = true
+      - name: Build and seed the cache from commit A
+        run: mbx +1.100.1 build --locked -p game-runtime-mcp
+      - name: Verify the seed executable predates the change
+        run: test "$(./target/debug/game-runtime-mcp version)" = 0.1.0
+
+  measure:
+    needs: seed
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [cargo, mbx]
+        trial: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify commit B is based on the seed
+        run: test "$(git rev-parse HEAD^)" = "$SEED_REF"
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Start measurement
+        id: time
+        run: printf 'start_ns=%s\n' "$(date +%s%N)" >> "$GITHUB_OUTPUT"
+      - name: Restore mbx cache from commit A
+        id: mbx
+        if: matrix.tool == 'mbx'
+        uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1.8.1
+        with:
+          version: "2.0.0"
+          backend: github
+          toolchain: "1.100.1"
+          cache-key: ${{ env.CACHE_KEY }}
+          raise-dirty-page-limits: "false"
+          restore-generated-files: "false"
+      - name: Build commit B and record elapsed time
+        env:
+          TOOL: ${{ matrix.tool }}
+          TRIAL: ${{ matrix.trial }}
+          START_NS: ${{ steps.time.outputs.start_ns }}
+          CACHE_HIT: ${{ steps.mbx.outputs.cache-hit }}
+        run: |
+          if [[ "$TOOL" == mbx && "$CACHE_HIT" != true ]]; then
+            echo "::error::The trial did not restore the exact cache from commit A"
+            exit 1
+          fi
+          "$TOOL" +1.100.1 build --locked -p game-runtime-mcp
+          elapsed_ms=$(( ($(date +%s%N) - START_NS) / 1000000 ))
+          test "$(./target/debug/game-runtime-mcp version)" = 0.1.0-benchmark
+          {
+            printf '| Tool | Trial | Restore + build (ms) | Runner image |\n'
+            printf '| --- | ---: | ---: | --- |\n'
+            printf '| %s | %s | %s | %s |\n' "$TOOL" "$TRIAL" "$elapsed_ms" "${ImageVersion:-unknown}"
+          } >> "$GITHUB_STEP_SUMMARY"
