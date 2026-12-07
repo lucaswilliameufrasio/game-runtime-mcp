@@ -207,7 +207,7 @@ async fn main() -> Result<(), SetupError> {
             };
             print_json(&value)?;
         }
-        CliCommand::Version => println!("{}-benchmark", env!("CARGO_PKG_VERSION")),
+        CliCommand::Version => println!("{}", env!("CARGO_PKG_VERSION")),
     }
     Ok(())
 }
