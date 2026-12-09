@@ -64,7 +64,25 @@ jobs:
           cache: npm
           cache-dependency-path: examples/three/package-lock.json
       - run: rustup toolchain install 1.100.1 --profile minimal
-      - run: cargo +1.100.1 build --locked -p game-runtime-mcp
+      # The reusable release verification passes source-ref and builds without this cache.
+      - name: Cache the Linux engine build with mbx
+        id: mbx
+        if: >-
+          ${{ !inputs.source-ref &&
+          (github.event_name == 'pull_request' ||
+            (github.event_name == 'push' && github.ref_type == 'branch')) }}
+        uses: jdx/mr-boxington-action@03efec5a4a796908e6d590288858f9781069173b # v1.8.1
+        with:
+          version: "2.0.0"
+          backend: github
+          toolchain: "1.100.1"
+          raise-dirty-page-limits: "false"
+          restore-generated-files: "false"
+      - name: Build the Linux executable
+        shell: bash
+        env:
+          CARGO_CMD: ${{ steps.mbx.outcome == 'success' && 'mbx' || 'cargo' }}
+        run: '"$CARGO_CMD" +1.100.1 build --locked -p game-runtime-mcp'
       - name: Resolve Godot editor and verify official archive digest
         run: |
           file="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
